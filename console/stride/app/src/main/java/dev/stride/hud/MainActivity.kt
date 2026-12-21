@@ -244,37 +244,40 @@ class MainActivity : Activity() {
         const val DECEL_KPH_PER_SEC = 2.0
 
         /**
-         * The STOP button, above a walking pace.
+         * The STOP button.
          *
-         * STOP used to hand the board a bare {KPH 0, PAUSE}, which is the
-         * machine's own rapid stop. At a walk that is exactly right: somebody
-         * reaching for STOP wants the belt to stop, now. Above about 6 km/h it
-         * is enough to pitch you forward — reported on 2026-08-10 after a
-         * stumble.
+         * STOP used to shed the speed a run cannot absorb and then, once the
+         * belt was down to about 6 km/h, hand the board a bare {KPH 0, PAUSE} —
+         * its own rapid stop. That hand-off was a drop from a brisk walk
+         * straight to a standstill, and from a walk (already below the hand-off
+         * speed) STOP cut the belt dead with no easing at all. Reported as too
+         * abrupt — a jolt at the end of every stop.
          *
-         * So a stop from a run sheds the speed a run cannot absorb first, and
-         * hands over to that same rapid stop once the belt is down to
-         * [STOP_EASE_ABOVE_KPH] — the speed it is already fine from. Below that
-         * threshold nothing changes at all.
+         * So STOP now sheds speed at [STOP_DECEL_KPH_PER_SEC] all the way down to
+         * the belt's own minimum ([minKph], 1.6 km/h) before handing over to the
+         * rapid stop — a hand-off from a slow walk, which the belt absorbs
+         * without a lurch. The speed comes off continuously, passing through half
+         * and a quarter of the starting pace on the way down; there is no longer
+         * a drop from a running pace to zero.
          *
-         * **The rate is set by what pressing STOP means.** It is a decision,
-         * not a stumble: unlike the safety key, the person has chosen this and
-         * is braced for it, so easing must not read as the console dithering.
-         * At 6 km/h per second the belt is off the top of its range in about a
-         * second and into the ordinary stop — quick enough to feel answered,
-         * gradual enough not to throw anyone forward. Raised from 3.0 on
-         * 2026-08-10: the first rate on real legs was safe and slow.
+         * **Quick, but a decision, not a stumble.** Pressing STOP is chosen and
+         * braced for, so the ease must not read as the console dithering. At
+         * 4.5 km/h per second the belt is at a walk and stopping within a second
+         * or two — answered at once, but no jolt:
          *
-         *     from 12 km/h   1.0 s of easing, then the stop
-         *     from 10 km/h   0.8 s
-         *     from  8 km/h   0.4 s
+         *     from 12 km/h   ~2.3 s      from  8 km/h   ~1.4 s
+         *     from 10 km/h   ~1.9 s      from  6 km/h   ~1.0 s
          *
-         * Three times [DECEL_KPH_PER_SEC], which is the same trade seen from
-         * the other end: a plan running out has not asked for anything, so it
-         * gets the gentler wind-down and the whole way to a standstill.
+         * Pressing STOP a second time while it is still easing abandons the ease
+         * and hands the board its rapid stop at once — for anyone who wants the
+         * belt to stop *now* (see pause()).
+         *
+         * The floor is 0.0 so the ease reaches [minKph] for every pace, walks
+         * included; [decelStep] makes the final step to rest. A pulled safety
+         * key still bypasses all of this.
          */
-        const val STOP_DECEL_KPH_PER_SEC = 6.0
-        const val STOP_EASE_ABOVE_KPH = 6.0
+        const val STOP_DECEL_KPH_PER_SEC = 4.5
+        const val STOP_EASE_ABOVE_KPH = 0.0
 
         /**
          * How long a wind-down may hold [enforceStopped] off.
@@ -1097,11 +1100,12 @@ class MainActivity : Activity() {
             if (targetKph > 0.0) pausedKph = targetKph
             rampTo = 0.0
             rampReason = ""
-            // Above a walk the speed is shed first — see STOP_EASE_ABOVE_KPH.
-            // The screen still answers the press immediately: the clock stops
-            // here and the overlay goes up while the belt is still moving,
-            // which is the right way round. A STOP that took two seconds to
-            // acknowledge would read as a console that had missed it.
+            // The speed is shed to the belt's minimum first — see
+            // STOP_EASE_ABOVE_KPH. The screen still answers the press
+            // immediately: the clock stops here and the overlay goes up while
+            // the belt is still easing down, which is the right way round. A
+            // STOP that took two seconds to acknowledge on screen would read as
+            // a console that had missed it.
             if (beginWindDown(STOP_DECEL_KPH_PER_SEC, STOP_EASE_ABOVE_KPH, "stop pressed")) {
                 repaint()
                 return
