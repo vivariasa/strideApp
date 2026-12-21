@@ -117,6 +117,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 }
 .foot.left{left:60px}
 .foot.right{right:60px}
+#btnHistory{right:276px}
 
 /* ---- plan picker --------------------------------------------------------- */
 .mins{position:absolute;left:60px;top:108px;width:1160px;display:flex}
@@ -401,6 +402,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;
     <div class="ask">Who&rsquo;s walking?</div>
     <div class="row4" id="people"></div>
     <div class="stamp" id="stamp">&mdash;</div>
+    <button class="foot" id="btnHistory">HISTORY</button>
     <button class="foot right" id="btnSettings">SETTINGS</button>
   </div>
 
@@ -584,6 +586,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-history.js"></script>
+<script src="stride-views.js"></script>
 <script>
 /* Kotlin calls window.render(state) at 5 Hz and window.plan(p) once per walk.
    Everything that is not this UI's look — the track maths, the elevation
@@ -816,6 +820,7 @@ function buildUis(){
    eight sections of real configuration maintained in five places is how
    the copy nobody opens stops matching the store. */
 tap($('btnSettings'), () => STRIDE_SETTINGS.open());
+tap($('btnHistory'), () => STRIDE_HISTORY.open());
 if ($('btnUiClose')) tap($('btnUiClose'), () => STRIDE_SETTINGS.close());
 
 /* ---- controls ------------------------------------------------------------ */

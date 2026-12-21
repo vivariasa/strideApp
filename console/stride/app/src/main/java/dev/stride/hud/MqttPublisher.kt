@@ -433,6 +433,32 @@ class MqttPublisher(
         publishRaw("$personTopic/$id/state", payload, retained = true)
     }
 
+    /**
+     * A finished walk, as one retained record of its own.
+     *
+     * The per-person [state][publishPerson] topic carries live, resetting
+     * figures — right for a dashboard tile, useless to something that wants
+     * *every* walk a person has done, because the moment the next walk starts
+     * the retained value is the next walk. This publishes the completed summary
+     * on a topic of its own, keyed by when the walk started, so an outside
+     * consumer (LiftTracker) gets each walk exactly once, and one that was
+     * offline replays the backlog from the broker the moment it connects.
+     *
+     * Retained and keyed by `startedAt`: re-publishing the same walk lands on
+     * the same topic, so it is idempotent. The payload is [History.Walk.json]
+     * plus the stable person id, which is what a consumer keys and attributes on.
+     */
+    fun publishWorkout(person: Settings.Person, walk: History.Walk) {
+        if (!connected) return
+        val id = person.id
+        if (id.isEmpty() || walk.startedAt <= 0L) return
+        val payload = walk.json()
+            .put("id", id)
+            .put("ha_person", person.haPerson)
+            .toString()
+        publishRaw("$personTopic/$id/workout/${walk.startedAt}", payload, retained = true)
+    }
+
     private fun publishPersonDiscovery(person: Settings.Person) {
         val who = person.name
         val id = person.id

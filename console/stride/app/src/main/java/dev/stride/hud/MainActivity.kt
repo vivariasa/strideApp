@@ -981,6 +981,18 @@ class MainActivity : Activity() {
         @JavascriptInterface fun routes(): String = routes.json()
 
         /**
+         * Every recorded walk for one person, newest first, as a JSON array —
+         * the on-console history screen's data (see stride-history.js).
+         *
+         * A blank name means "whoever is on the belt now", so the welcome-screen
+         * button can open the screen without having to know who is selected.
+         * Guests are never recorded (see History.record), so a guest has none,
+         * which the page shows as an empty history rather than an error.
+         */
+        @JavascriptInterface fun history(who: String): String =
+            this@MainActivity.history.json(who.ifBlank { walker })
+
+        /**
          * Start a walk on a recorded route.
          *
          * No `minutes`, unlike [chooseGuided], and that is deliberate rather
@@ -2116,7 +2128,7 @@ class MainActivity : Activity() {
                 if (pulseSamples > 0) ", hr ${avgPulseNow()}/${maxPulse}" else "")
         // Recorded before the screen draws, so the summary can show what this
         // walk beat. Guests are summarised and forgotten — see History.record.
-        earned = history.record(History.Walk(
+        val walk = History.Walk(
             who = walker,
             startedAt = sessionStartWall(),
             elapsed = accumulatedMs / 1000.0,
@@ -2129,8 +2141,19 @@ class MainActivity : Activity() {
             avgPulse = avgPulseNow(),
             maxPulse = maxPulse,
             plan = planName,
-        ))
+        )
+        earned = history.record(walk)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
+        // The finished walk, published once to anything downstream (LiftTracker),
+        // under the same rules History uses to record it — a real walk by a
+        // known, opted-in person — and off this thread so a slow broker never
+        // holds up the summary the walker is waiting on. See publishWorkout.
+        if (walk.who.isNotBlank() &&
+            walk.distance >= History.MIN_DISTANCE_M && walk.elapsed >= History.MIN_ELAPSED_S) {
+            cfg.person(walker)?.takeIf { it.publish }?.let { p ->
+                thread(name = "stride-workout-publish") { mqtt.publishWorkout(p, walk) }
+            }
+        }
         // If no 98% plan summary ran (free run or early finish), generate a local closing line now.
         if (summaryLine.isEmpty()) {
             lastSnap?.copy(
@@ -2453,6 +2476,25 @@ class MainActivity : Activity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            /* Render through the software layer, not the GPU.
+             *
+             * Chromium 83 on this console's MediaTek GPU fails its accelerated
+             * raster path — logcat fills with
+             *   GL ERROR: glBeginRasterCHROMIUM: failed to create surface
+             *   GL ERROR: glRasterCHROMIUM: RasterCHROMIUM without Begin…
+             * and when BeginRaster fails the tiles behind it are never painted.
+             * The result is content that comes up blank or half-drawn until a
+             * touch forces a fresh paint: the HUD bottom bar that was empty
+             * until tapped, the textless pill, and the history overlay whose
+             * names and empty-state rendered as scattered half-letters were all
+             * this one bug. It is intermittent because it only bites when a
+             * surface allocation loses the race.
+             *
+             * LAYER_TYPE_SOFTWARE takes the WebView off the GPU raster path
+             * entirely, so the failing call is never made. The board already
+             * runs the HUD at a low frame rate; correct pixels beat fast ones
+             * on a machine that sits in a hallway. */
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             /* The launch screen's field colour, not Original's navy. The
                WebView paints this before the document does, so it is the one
                frame between the splash and the UI — matching it makes the

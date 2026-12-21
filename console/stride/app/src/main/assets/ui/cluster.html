@@ -188,6 +188,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 #btnBack{left:34px;top:660px}
 #btnBegin{right:34px;top:660px}
 #btnSettings{right:34px;top:660px}
+#btnHistory{right:270px;top:660px}
 
 /* ===================== live =============================================== */
 /* The dials. A 12px ring on a 1px dotted bezel, exactly as machined as the
@@ -436,6 +437,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   <div class="step" id="stProfile">
     <div class="title">SELECT PROFILE</div>
     <div class="row4" id="people"></div>
+    <button class="key2" id="btnHistory"><span class="lab">HISTORY</span></button>
     <button class="key2" id="btnSettings"><span class="lab">SETTINGS</span></button>
   </div>
 
@@ -622,6 +624,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-history.js"></script>
+<script src="stride-views.js"></script>
 <script>
 const standalone = STRIDE.stub();
 
@@ -813,6 +817,7 @@ function buildUis(){
    eight sections of real configuration maintained in five places is how
    the copy nobody opens stops matching the store. */
 tap($('btnSettings'), () => STRIDE_SETTINGS.open());
+tap($('btnHistory'), () => STRIDE_HISTORY.open());
 if ($('btnUiClose')) tap($('btnUiClose'), () => STRIDE_SETTINGS.close());
 
 /* ---- controls -------------------------------------------------------------- */

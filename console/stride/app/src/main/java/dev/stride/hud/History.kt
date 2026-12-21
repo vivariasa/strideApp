@@ -241,6 +241,22 @@ class History(context: Context) {
     fun recent(who: String, limit: Int): List<Walk> =
         walks.filter { it.who == who }.take(limit)
 
+    /**
+     * Everything recorded for one person, newest first, as a JSON array string.
+     *
+     * For the on-console history screen (see stride-history.js), which wants the
+     * whole of a walker's kept record rather than a window of it so it can total
+     * distance and work out this week / month / year on the page. It is the same
+     * per-walker filter as [recent]; the summary screen asks for a handful, the
+     * history screen asks for all of them.
+     */
+    @Synchronized
+    fun json(who: String): String {
+        val arr = JSONArray()
+        for (w in walks) if (w.who == who) arr.put(w.json())
+        return arr.toString()
+    }
+
     private fun save() {
         val arr = JSONArray()
         for (w in walks) arr.put(w.json())

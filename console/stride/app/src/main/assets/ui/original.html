@@ -378,6 +378,9 @@ button.pulse{animation:pulse .9s ease-out 2}
   font-size:14px;letter-spacing:.16em;color:var(--ink-faint);
   border-color:rgba(22,37,90,.8);background:rgba(22,37,90,.3);
 }
+/* History stacks directly above SETTINGS in the corner — kept out of the centred
+   safety-key line (#wFoot), which a side-by-side button crowded. */
+#btnHistory{right:38px;bottom:108px}
 
 #settings{justify-content:flex-start;padding-top:78px}
 #settings h1{font-size:42px}
@@ -403,6 +406,10 @@ button.pulse{animation:pulse .9s ease-out 2}
   font-size:38px;font-weight:200;line-height:82px;text-align:center;
 }
 .pick.who .name{margin-top:16px}
+/* Guest is not in the people row — it is its own pill, bottom-left, opposite
+   SETTINGS. That keeps the row to the actual household, which sits at full size,
+   rather than letting Guest tip a row of five over the edge of the screen. */
+#btnGuest{right:auto;left:38px;bottom:40px}
 
 /* ---- the path ahead -----------------------------------------------------
    Replaces the oval for every walk. An oval cannot show a hill; a path
@@ -475,6 +482,8 @@ button.pulse{animation:pulse .9s ease-out 2}
     <div class="foot" id="wFoot">Clip the safety key on first — the belt eases up to <span data-u="warmup">2 km/h</span> as soon as you choose.</div>
     <button id="btnBack" class="back" style="display:none">← BACK</button>
     <button id="btnBegin" class="back begin" style="display:none">BEGIN →</button>
+    <button id="btnGuest" class="gear">GUEST</button>
+    <button id="btnHistory" class="gear">HISTORY</button>
     <button id="btnSettings" class="gear">SETTINGS</button>
   </div>
 </div>
@@ -654,6 +663,8 @@ button.pulse{animation:pulse .9s ease-out 2}
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-history.js"></script>
+<script src="stride-views.js"></script>
 <script>
 /* The Kotlin side calls window.render(state) at ~5 Hz. `Stride` is the
    @JavascriptInterface bridge; stride-core stubs it so this page can be opened
@@ -707,7 +718,8 @@ function pickWalker(name){
 function buildPeople(){
   const box = $('people');
   box.innerHTML = '';
-  const names = STRIDE.profiles();
+  // Just the household here; Guest is its own pill — see #btnGuest.
+  const names = STRIDE.people().map(p => p.name);
 
   names.forEach(name => {
     const b = document.createElement('button');
@@ -807,6 +819,11 @@ function showStep(n){
   // The interface question belongs with "who is walking", not halfway into
   // choosing a plan.
   $('btnSettings').style.display = n === 1 ? 'block' : 'none';
+  $('btnHistory').style.display = n === 1 ? 'block' : 'none';
+  // Guest only on the profile screen, and only when guest walks are allowed —
+  // STRIDE.profiles() includes 'Guest' exactly when they are.
+  $('btnGuest').style.display =
+    (n === 1 && STRIDE.profiles().indexOf('Guest') >= 0) ? 'block' : 'none';
 }
 
 function sparkline(cv, pts){
@@ -941,6 +958,8 @@ tap($('btnBegin'), () => {
    eight sections of real configuration maintained in five places is how
    the copy nobody opens stops matching the store. */
 tap($('btnSettings'), () => STRIDE_SETTINGS.open());
+tap($('btnHistory'), () => STRIDE_HISTORY.open());
+tap($('btnGuest'), () => pickWalker('Guest'));
 /* Somebody may have just added themselves. The picker is cheap to rebuild and
    stale is the one thing it must not be — a name it shows that Settings does
    not have is a walker with no coaching and no history. */
