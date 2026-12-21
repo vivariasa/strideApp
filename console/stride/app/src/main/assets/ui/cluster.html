@@ -189,6 +189,10 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 #btnBegin{right:34px;top:660px}
 #btnSettings{right:34px;top:660px}
 #btnHistory{right:270px;top:660px}
+/* Guest sits opposite the household, its own control rather than a sixth name
+   in the row — a row of five already fills the width. */
+#btnGuest{left:34px;top:660px;border-color:var(--accent)}
+#btnGuest .lab{color:var(--accent)}
 
 /* ===================== live =============================================== */
 /* The dials. A 12px ring on a 1px dotted bezel, exactly as machined as the
@@ -437,6 +441,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   <div class="step" id="stProfile">
     <div class="title">SELECT PROFILE</div>
     <div class="row4" id="people"></div>
+    <button class="key2" id="btnGuest"><span class="lab">GUEST</span></button>
     <button class="key2" id="btnHistory"><span class="lab">HISTORY</span></button>
     <button class="key2" id="btnSettings"><span class="lab">SETTINGS</span></button>
   </div>
@@ -686,6 +691,7 @@ const flow = STRIDE.flow(step => {
 function buildPeople(){
   $('people').innerHTML = '';
   STRIDE.profiles().forEach(name => {
+    if (name === 'Guest') return;   // Guest is its own button — see #btnGuest
     const b = document.createElement('button');
     b.className = 'bay';
     b.innerHTML = '<span class="nm">' + STRIDE.esc(name) + '</span>' +
@@ -693,6 +699,8 @@ function buildPeople(){
     tap(b, () => flow.setProfile(name));
     $('people').appendChild(b);
   });
+  $('btnGuest').style.display =
+    STRIDE.profiles().indexOf('Guest') >= 0 ? 'block' : 'none';
 }
 buildPeople();
 document.addEventListener('stride-settings-closed', buildPeople);
@@ -818,6 +826,7 @@ function buildUis(){
    the copy nobody opens stops matching the store. */
 tap($('btnSettings'), () => STRIDE_SETTINGS.open());
 tap($('btnHistory'), () => STRIDE_HISTORY.open());
+tap($('btnGuest'), () => flow.setProfile('Guest'));
 if ($('btnUiClose')) tap($('btnUiClose'), () => STRIDE_SETTINGS.close());
 
 /* ---- controls -------------------------------------------------------------- */

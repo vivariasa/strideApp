@@ -118,6 +118,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 .foot.left{left:60px}
 .foot.right{right:60px}
 #btnHistory{right:276px}
+/* Guest opposite the household — its own control, not a sixth card in the row. */
+#btnGuest{color:var(--accent);border-color:var(--accent)}
 
 /* ---- plan picker --------------------------------------------------------- */
 .mins{position:absolute;left:60px;top:108px;width:1160px;display:flex}
@@ -402,6 +404,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;
     <div class="ask">Who&rsquo;s walking?</div>
     <div class="row4" id="people"></div>
     <div class="stamp" id="stamp">&mdash;</div>
+    <button class="foot left" id="btnGuest">GUEST</button>
     <button class="foot" id="btnHistory">HISTORY</button>
     <button class="foot right" id="btnSettings">SETTINGS</button>
   </div>
@@ -693,12 +696,15 @@ const flow = STRIDE.flow((step, f) => {
 function buildPeople(){
   $('people').innerHTML = '';
   STRIDE.profiles().forEach(name => {
+    if (name === 'Guest') return;   // Guest is its own button — see #btnGuest
     const b = document.createElement('button');
     b.className = 'card';
     b.innerHTML = '<span class="big">' + STRIDE.esc(name) + '</span>';
     tap(b, () => flow.setProfile(name));
     $('people').appendChild(b);
   });
+  $('btnGuest').style.display =
+    STRIDE.profiles().indexOf('Guest') >= 0 ? 'block' : 'none';
 }
 buildPeople();
 document.addEventListener('stride-settings-closed', buildPeople);
@@ -821,6 +827,7 @@ function buildUis(){
    the copy nobody opens stops matching the store. */
 tap($('btnSettings'), () => STRIDE_SETTINGS.open());
 tap($('btnHistory'), () => STRIDE_HISTORY.open());
+tap($('btnGuest'), () => flow.setProfile('Guest'));
 if ($('btnUiClose')) tap($('btnUiClose'), () => STRIDE_SETTINGS.close());
 
 /* ---- controls ------------------------------------------------------------ */

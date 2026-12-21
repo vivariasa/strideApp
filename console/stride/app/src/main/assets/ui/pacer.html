@@ -164,6 +164,10 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 #btnBegin{right:36px;top:690px}
 #btnSettings{right:36px;top:690px}
 #btnHistory{right:252px;top:690px}
+/* Guest bottom-left on the profile step (BACK is hidden there) — its own
+   control, not a sixth slab in the row. */
+#btnGuest{left:36px;top:690px;border-color:var(--accent)}
+#btnGuest .lab{color:var(--accent)}
 
 /* ===================== live ============================================== */
 .tag{position:absolute;top:28px;height:44px;line-height:44px;padding:0 20px;
@@ -400,6 +404,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   <div class="step" id="stProfile">
     <div class="ask" style="top:120px" id="greeting">Morning! Who&rsquo;s up?</div>
     <div class="row4" id="people"></div>
+    <button class="pill" id="btnGuest"><span class="lab">GUEST</span></button>
     <button class="pill" id="btnHistory"><span class="lab">HISTORY</span></button>
     <button class="pill" id="btnSettings"><span class="lab">SETTINGS</span></button>
   </div>
@@ -696,12 +701,15 @@ const flow = STRIDE.flow((step, f) => {
 function buildPeople(){
   $('people').innerHTML = '';
   STRIDE.profiles().forEach(name => {
+    if (name === 'Guest') return;   // Guest is its own button — see #btnGuest
     const b = document.createElement('button');
     b.className = 'slab';
     b.innerHTML = '<span class="nm">' + STRIDE.esc(name) + '</span>';
     tap(b, () => flow.setProfile(name));
     $('people').appendChild(b);
   });
+  $('btnGuest').style.display =
+    STRIDE.profiles().indexOf('Guest') >= 0 ? 'block' : 'none';
 }
 buildPeople();
 document.addEventListener('stride-settings-closed', buildPeople);
@@ -820,6 +828,7 @@ function buildUis(){
    the copy nobody opens stops matching the store. */
 tap($('btnSettings'), () => STRIDE_SETTINGS.open());
 tap($('btnHistory'), () => STRIDE_HISTORY.open());
+tap($('btnGuest'), () => flow.setProfile('Guest'));
 if ($('btnUiClose')) tap($('btnUiClose'), () => STRIDE_SETTINGS.close());
 
 /* ---- controls ------------------------------------------------------------ */
