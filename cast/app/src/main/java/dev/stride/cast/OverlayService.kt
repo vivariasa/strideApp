@@ -57,7 +57,12 @@ class OverlayService : Service() {
                 override fun connectComplete(reconnect: Boolean, serverURI: String?) {
                     try {
                         c.subscribe(BuildConfig.MQTT_PREFIX + "/treadmill/state", 0)
-                        Log.i(TAG, "subscribed to ${BuildConfig.MQTT_PREFIX}/treadmill/state")
+                        // Cards pushed on demand from the console (e.g. a family
+                        // leaderboard from a button in the in-run deck). Separate
+                        // from the live-state feed above: these are pre-composed
+                        // and shown as-is, never run through the milestone engine.
+                        c.subscribe(BuildConfig.MQTT_PREFIX + "/cast/card", 0)
+                        Log.i(TAG, "subscribed to ${BuildConfig.MQTT_PREFIX}/treadmill/state and /cast/card")
                     } catch (e: Exception) {
                         Log.w(TAG, "subscribe failed: ${e.message}")
                     }
@@ -68,9 +73,13 @@ class OverlayService : Service() {
                 override fun messageArrived(topic: String?, message: MqttMessage?) {
                     val payload = message?.toString() ?: return
                     try {
-                        for (card in engine.onState(JSONObject(payload))) overlay.show(card)
+                        if (topic != null && topic.endsWith("/cast/card")) {
+                            overlay.showRaw(payload)
+                        } else {
+                            for (card in engine.onState(JSONObject(payload))) overlay.show(card)
+                        }
                     } catch (e: Exception) {
-                        Log.w(TAG, "bad state: ${e.message}")
+                        Log.w(TAG, "bad message on $topic: ${e.message}")
                     }
                 }
                 override fun deliveryComplete(token: IMqttDeliveryToken?) {}

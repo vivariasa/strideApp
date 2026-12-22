@@ -75,6 +75,22 @@ class OverlayWindow(private val ctx: Context) {
         }
     }
 
+    /**
+     * Show a card composed elsewhere (the console, over MQTT) and handed to us
+     * as JSON — a family leaderboard, say, whose shape the Kotlin [Card] does
+     * not model. Parsed and re-serialised through [JSONObject] before it meets
+     * the WebView, so whatever arrives on the wire is injected as one validated
+     * object literal rather than as raw script. A payload that doesn't parse is
+     * dropped.
+     */
+    fun showRaw(json: String) {
+        main.post {
+            val w = web ?: return@post
+            val o = try { JSONObject(json) } catch (e: Exception) { return@post }
+            w.evaluateJavascript("window.showCard($o);", null)
+        }
+    }
+
     fun detach() {
         main.post {
             try { manager().removeView(web) } catch (_: Exception) {}

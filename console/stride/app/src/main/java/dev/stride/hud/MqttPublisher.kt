@@ -67,6 +67,15 @@ class MqttPublisher(
     val coachTopic get() = "$prefix/coach/live"
 
     /**
+     * A card to flash on the Fire TV overlay (STRIDE Cast) — a family
+     * leaderboard, a message, whatever the page composes. Not retained: a card
+     * is a thing that happens once, and a stale one reappearing when the TV
+     * reconnects would be a surprise, not information. The console only
+     * composes the payload; what it looks like is the overlay's business.
+     */
+    val castTopic get() = "$prefix/cast/card"
+
+    /**
      * Which of the console's interfaces to show. Publish a UI name here and
      * the console switches to it, so a walk can be set up from a phone before
      * anyone is standing on the belt.
@@ -506,6 +515,19 @@ class MqttPublisher(
             return
         }
         publishRaw(eventTopic, json, retained = false)
+    }
+
+    /**
+     * Relay a pre-composed card to the Fire TV overlay. The payload is built on
+     * the page (see stride-views.js) and passed through untouched; this only
+     * carries it. Not retained — same reasoning as [castTopic].
+     */
+    fun publishCast(json: String) {
+        if (!connected) {
+            Log.i(TAG, "cast: mqtt down, card not sent")
+            return
+        }
+        publishRaw(castTopic, json, retained = false)
     }
 
     private fun publishRaw(topic: String, payload: String, retained: Boolean = false) {

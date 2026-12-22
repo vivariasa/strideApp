@@ -1341,6 +1341,20 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface fun setUi(name: String) = switchUi(name)
 
+        /**
+         * Push a card to the Fire TV overlay (STRIDE Cast) over MQTT.
+         *
+         * The page builds the whole payload — a family leaderboard, say — and
+         * this just relays it on the cast topic. Published off the UI thread,
+         * like [publishWorkout] at the end-of-walk record site, so a slow or
+         * absent broker never janks the button press that triggered it. A no-op
+         * when MQTT is not up; there is no TV to show it on then anyway.
+         */
+        @JavascriptInterface fun cast(json: String) {
+            if (json.isBlank()) return
+            thread(name = "stride-cast-publish") { mqtt.publishCast(json) }
+        }
+
         @JavascriptInterface fun currentUi(): String = chosenUi()
 
         /** Only the ones actually in this build, so the settings screen cannot

@@ -45,6 +45,32 @@
     transition: width 3.6s linear;
   }
   .card.in .rule { width: 100%; }
+
+  /* leaderboard card — a ranked list rather than a one-line milestone */
+  .card.lb { min-width: 540px; max-width: 78vw; padding: 24px 42px 30px; }
+  .card.lb .title { font-size: 40px; margin-bottom: 4px; }
+  .lbrows { margin-top: 14px; display: flex; flex-direction: column; }
+  .lbrow {
+    display: flex; align-items: center; gap: 20px;
+    padding: 13px 6px; border-top: 1px solid rgba(48,72,136,.5);
+  }
+  .lbrow:first-child { border-top: none; }
+  .lbrow .r {
+    flex: none; width: 46px; text-align: center; font-size: 34px;
+    font-weight: 200; color: #6f82bd; font-variant-numeric: tabular-nums;
+  }
+  .lbrow.me .r { color: var(--accent); }
+  .lbrow .n { flex: 1; font-size: 32px; font-weight: 300; color: #eaf2ff; }
+  .lbrow .n small {
+    font-size: 16px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--accent); margin-left: 10px;
+  }
+  .lbrow.me .n { color: #ffffff; }
+  .lbrow .d {
+    flex: none; font-size: 34px; font-weight: 200; color: #dbe6ff;
+    font-variant-numeric: tabular-nums;
+  }
+  .lbrow .d small { font-size: 18px; color: #8fa0d4; font-weight: 300; margin-left: 4px; }
 </style>
 </head>
 <body>
@@ -53,7 +79,8 @@
 (function () {
   var stage = document.getElementById('stage');
   var queue = [], busy = false;
-  var HOLD = 4200; // ms a card stays fully shown before it leaves
+  var HOLD = 4200;       // ms a milestone card stays fully shown before it leaves
+  var HOLD_LB = 8200;    // a leaderboard has more to read, so it lingers
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>]/g, function (c) {
@@ -68,18 +95,35 @@
       parseInt(m[3], 16) + ',.42)';
   }
 
+  function leaderboard(card) {
+    var unit = esc(card.unit || '');
+    var rows = (card.rows || []).map(function (r) {
+      var v = (typeof r.dist === 'number' ? r.dist : parseFloat(r.dist) || 0).toFixed(1);
+      return '<div class="lbrow' + (r.you ? ' me' : '') + '">' +
+        '<span class="r">' + esc(r.rank) + '</span>' +
+        '<span class="n">' + esc(r.name) + (r.you ? ' <small>you</small>' : '') + '</span>' +
+        '<span class="d">' + v + ' <small>' + unit + '</small></span>' +
+      '</div>';
+    }).join('');
+    return '<div class="title">' + esc(card.title) + '</div>' +
+      '<div class="lbrows">' + rows + '</div>';
+  }
+
   function render(card) {
     busy = true;
     var accent = card.accent || '#39e0ff';
+    var isLb = card.kind === 'leaderboard';
     var el = document.createElement('div');
-    el.className = 'card';
+    el.className = 'card' + (isLb ? ' lb' : '');
     el.style.setProperty('--accent', accent);
-    el.innerHTML =
-      '<div class="title">' + esc(card.title) + '</div>' +
-      (card.sub ? '<div class="sub">' + esc(card.sub) + '</div>' : '') +
-      '<div class="rule"></div>';
+    el.innerHTML = isLb
+      ? leaderboard(card)
+      : '<div class="title">' + esc(card.title) + '</div>' +
+        (card.sub ? '<div class="sub">' + esc(card.sub) + '</div>' : '') +
+        '<div class="rule"></div>';
     stage.appendChild(el);
-    el.querySelector('.title').style.textShadow = glow(accent);
+    var t = el.querySelector('.title');
+    if (t) t.style.textShadow = glow(accent);
     requestAnimationFrame(function () {
       requestAnimationFrame(function () { el.classList.add('in'); });
     });
@@ -90,7 +134,7 @@
         busy = false;
         pump();
       }, 560);
-    }, HOLD);
+    }, isLb ? HOLD_LB : HOLD);
   }
 
   function pump() { if (!busy && queue.length) render(queue.shift()); }

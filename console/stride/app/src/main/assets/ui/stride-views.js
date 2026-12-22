@@ -37,13 +37,14 @@
   var open = false;
   var handle = null;            // the "DATA" pill shown on the live screen
 
-  var VIEWS = ['focus', 'splits', 'trend', 'zones', 'grid'];
+  var VIEWS = ['focus', 'splits', 'trend', 'zones', 'grid', 'board'];
   var TITLES = {
     focus:  'Focus',
     splits: 'Splits',
     trend:  'Trends',
     zones:  'Heart-rate zones',
-    grid:   'Everything'
+    grid:   'Everything',
+    board:  'Family'
   };
   var view = 'splits';          // where the deck opens; splits is what was asked for
   var FOCUS_METRICS = ['pace', 'distance', 'time', 'hr', 'incline', 'calories'];
@@ -60,6 +61,7 @@
   var MAX_SAMPLES = 2400;       // ~80 min at 2 s; graphs downsample anyway
 
   var paintAt = 0;
+  var boardShown = false;       // the Family board renders once per entry, not per frame
 
   function B() { return global.Stride; }                 // Kotlin bridge
   function S() { return global.STRIDE || {}; }           // core helpers
@@ -354,6 +356,23 @@
     '.sv-cbtn.sv-go{background:rgba(57,224,255,.16);border-color:#39e0ff}',
     '.sv-cbtn.sv-muted{opacity:.4}',
 
+    /* family leaderboard */
+    '.sv-lb{display:flex;flex-direction:column;gap:12px}',
+    '.sv-lbrow{display:flex;align-items:center;gap:18px;background:rgba(16,28,66,.5);',
+    '  border:1px solid #1e3068;border-radius:16px;padding:18px 22px}',
+    '.sv-lbrow.sv-lbyou{border-color:#39e0ff;background:rgba(57,224,255,.1)}',
+    '.sv-lbrank{flex:none;width:44px;text-align:center;font-size:30px;font-weight:200;',
+    '  color:#6f82bd;font-variant-numeric:tabular-nums}',
+    '.sv-lbrow.sv-lbyou .sv-lbrank{color:#39e0ff}',
+    '.sv-lbname{flex:1;font-size:28px;font-weight:300;color:#eaf2ff}',
+    '.sv-lbname small{font-size:15px;letter-spacing:.14em;text-transform:uppercase;',
+    '  color:#39e0ff;margin-left:8px}',
+    '.sv-lbdist{flex:none;font-size:30px;font-weight:200;color:#dbe6ff;',
+    '  font-variant-numeric:tabular-nums}',
+    '.sv-lbdist small{font-size:17px;color:#8fa0d4;font-weight:300;margin-left:4px}',
+    '.sv-tv{margin-top:20px;width:100%;height:74px;font-size:24px;letter-spacing:.06em}',
+    '.sv-tv.sv-sent{color:#6ff0c0;border-color:#6ff0c0;background:rgba(111,240,192,.14)}',
+
     /* handle pill on the live screen */
   ].join('');
 
@@ -526,8 +545,102 @@
     return html;
   }
 
+  /* ---- family board (this week, from the console's own history) ------------ */
+
+  /* Monday 00:00 of the current week — the calendar week a person reads "this
+     week" as, matching stride-history.js's startOfWeek (not a rolling seven
+     days). Everyone in the household walks on this one treadmill, so the
+     per-person History the console already keeps is the whole family's record;
+     no network, no NAS. */
+  function startOfWeek() {
+    var d = new Date(); d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));   // Mon = 0
+    return d.getTime();
+  }
+
+  function peopleNames() {
+    try {
+      var s = JSON.parse(B().settingsJson() || '{}');
+      return (s.people || []).map(function (p) { return p.name; })
+        .filter(function (n) { return !!n; });
+    } catch (e) { return []; }
+  }
+
+  /** Each named person's total distance (metres) since Monday, ranked. Guests
+     are never recorded, so they never appear — which is the right answer. */
+  function weeklyBoard() {
+    var since = startOfWeek();
+    var me = (cur && (cur.who || '')) || '';
+    var rows = peopleNames().map(function (name) {
+      var walks;
+      try { walks = JSON.parse(B().history(name) || '[]'); } catch (e) { walks = []; }
+      var meters = 0;
+      for (var i = 0; i < walks.length; i++) {
+        var w = walks[i];
+        if (w && w.startedAt && w.startedAt >= since) meters += (+w.distance || 0);
+      }
+      return { name: name, meters: meters, you: name === me };
+    });
+    rows.sort(function (a, b) { return b.meters - a.meters; });
+    return rows;
+  }
+
+  function viewBoard() {
+    var rows = weeklyBoard();
+    if (!rows.length) {
+      return '<div class="sv-note">Add people in Settings and they rank here by ' +
+        'distance this week — everyone who walks on this treadmill, on one board.</div>';
+    }
+    var html = '<div class="sv-lb">';
+    rows.forEach(function (r, i) {
+      html += '<div class="sv-lbrow' + (r.you ? ' sv-lbyou' : '') + '">' +
+        '<span class="sv-lbrank">' + (i + 1) + '</span>' +
+        '<span class="sv-lbname">' + esc(r.name) +
+          (r.you ? ' <small>you</small>' : '') + '</span>' +
+        '<span class="sv-lbdist">' + distText(r.meters, 1) +
+          ' <small>' + dUnit() + '</small></span>' +
+        '</div>';
+    });
+    html += '</div>';
+    html += '<button class="sv-cbtn sv-go sv-tv">\uD83D\uDCFA\uFE0E  SHOW ON TV</button>';
+    return '<div class="sv-scroll">' + html + '</div>';
+  }
+
+  /** Hand the same ranking to the Fire TV overlay. Distances go pre-formatted
+     in the display unit, so the TV card never has to know mi-vs-km. */
+  function castBoard() {
+    var rows = weeklyBoard();
+    var payload = {
+      kind: 'leaderboard',
+      title: 'FAMILY \u00b7 THIS WEEK',
+      unit: dUnit(),
+      accent: '#39e0ff',
+      rows: rows.slice(0, 8).map(function (r, i) {
+        return { rank: i + 1, name: r.name, dist: +distText(r.meters, 1), you: !!r.you };
+      }),
+      generatedAt: Date.now()
+    };
+    try { B().cast(JSON.stringify(payload)); } catch (e) {}
+  }
+
+  function wireBoard(panel) {
+    var btn = panel.querySelector('.sv-tv');
+    if (!btn) return;
+    press(btn, function () {
+      castBoard();
+      btn.innerHTML = 'SENT TO TV \u2713';
+      btn.classList.add('sv-sent');
+      setTimeout(function () {
+        if (!btn) return;
+        btn.innerHTML = '\uD83D\uDCFA\uFE0E  SHOW ON TV';
+        btn.classList.remove('sv-sent');
+      }, 2200);
+    });
+  }
+
   var VIEW_FN = {
-    focus: viewFocus, splits: viewSplits, trend: viewTrend, zones: viewZones, grid: viewGrid
+    focus: viewFocus, splits: viewSplits, trend: viewTrend, zones: viewZones,
+    grid: viewGrid, board: viewBoard
   };
 
   /* ---- paint --------------------------------------------------------------- */
@@ -540,9 +653,17 @@
     for (var i = 0; i < dots.length; i++) {
       dots[i].className = 'sv-dot' + (VIEWS[i] === view ? ' sv-on' : '');
     }
-    /* body */
+    /* body. The Family board is static family history, not the live frame, so
+       it renders once when you land on it rather than on every ~3 Hz repaint —
+       which would also tear down the SHOW ON TV button mid-tap and re-query
+       every person's history each time. */
     var panel = root.querySelector('.sv-panel');
-    panel.innerHTML = (VIEW_FN[view] || viewFocus)();
+    if (view === 'board') {
+      if (!boardShown) { panel.innerHTML = viewBoard(); wireBoard(panel); boardShown = true; }
+    } else {
+      boardShown = false;
+      panel.innerHTML = (VIEW_FN[view] || viewFocus)();
+    }
     /* controls readout + pause label */
     var s = cur || {};
     root.querySelector('.sv-read').innerHTML =
@@ -575,9 +696,12 @@
     var i = VIEWS.indexOf(view);
     i = (i + delta + VIEWS.length) % VIEWS.length;
     view = VIEWS[i];
+    boardShown = false;            // recompute the board fresh each time it's reached
     paint();
   }
-  function goTo(name) { if (VIEWS.indexOf(name) >= 0) { view = name; paint(); } }
+  function goTo(name) {
+    if (VIEWS.indexOf(name) >= 0) { view = name; boardShown = false; paint(); }
+  }
 
   function wireDeckGestures(deck) {
     var x0 = 0, y0 = 0, t0 = 0, horiz = null, active = false;
