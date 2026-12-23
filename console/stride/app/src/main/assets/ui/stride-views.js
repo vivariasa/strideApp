@@ -169,10 +169,10 @@
       if (samples.length > MAX_SAMPLES) samples.splice(0, samples.length - MAX_SAMPLES);
     }
 
-    /* Fire the one-lap greeting and any overtake cards to the TV. Runs every
+    /* Fire the quarter-lap greeting and any overtake cards to the TV. Runs every
        frame while a run is live, whether or not the data deck is open — these
        cards show over Netflix, not on the console. */
-    if (activeMode(mode)) checkCards(dist, t);
+    if (activeMode(mode)) checkCards(dist);
 
     /* Show the handle only on a live screen; never over Settings or History. */
     var overlayUp = overlaysOpen();
@@ -693,11 +693,24 @@
     return ahead + 1;
   }
 
-  /** "Hello <name> — enjoy your run/walk!", one lap in. Run vs walk by the pace
-     held so far (distance / moving-time), the same 7.0 km/h line LiftTracker
-     labels these walks by, so the TV and the dashboard always agree. */
-  function castGreeting(meters, secs) {
-    var running = (secs > 0 ? (meters / secs) * 3.6 : 0) >= RUN_KPH;
+  /** The pace being held right now — mean speed over the last ~30 s of samples,
+     not the whole-run average. At a quarter lap the run is only a couple of
+     minutes old and a cumulative average is still dragged down by the warm-up;
+     the recent window reflects the pace they've actually settled into, which is
+     what "run or walk?" is really asking. Falls back to the live speed. */
+  function recentKph() {
+    var n = samples.length;
+    if (!n) return (cur && +cur.speed) || 0;
+    var sum = 0, c = 0;
+    for (var i = n - 1; i >= 0 && c < 15; i--, c++) sum += (samples[i].spd || 0);
+    return c ? sum / c : ((cur && +cur.speed) || 0);
+  }
+
+  /** "Hello <name> — enjoy your run/walk!", a quarter lap in. Run vs walk by the
+     settled pace against the same 7.0 km/h line LiftTracker labels these walks
+     by, so the TV and the dashboard agree. */
+  function castGreeting(kph) {
+    var running = (kph || 0) >= RUN_KPH;
     try {
       B().cast(JSON.stringify({
         kind: 'greeting',
@@ -725,9 +738,12 @@
   /** Per-frame while a run is live: the greeting once at one lap, then an
      overtake card each time this run's distance closes the gap to someone who
      was ahead of me when I started. */
-  function checkCards(dist, secs) {
+  function checkCards(dist) {
     if (!myName) return;
-    if (!greetSent && dist >= splitLen()) { greetSent = true; castGreeting(dist, secs); }
+    /* A quarter of a split — a quarter mile, which is what the treadmill calls
+       "one lap": early, a couple of minutes in, once they've settled and picked
+       something to watch. */
+    if (!greetSent && dist >= splitLen() * 0.25) { greetSent = true; castGreeting(recentKph()); }
     if (passGap) {
       var myTotal = myBaseWeek + dist;
       Object.keys(passGap).forEach(function (name) {
