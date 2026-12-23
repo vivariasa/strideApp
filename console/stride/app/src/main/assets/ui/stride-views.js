@@ -60,6 +60,15 @@
   var SAMPLE_EVERY = 2;         // seconds between stored samples
   var MAX_SAMPLES = 2400;       // ~80 min at 2 s; graphs downsample anyway
 
+  /* one-lap greeting + live overtakes, both cast to the TV (castGreeting / castPass).
+     Captured once at the start of each run from the console's own family history. */
+  var RUN_KPH = 7.0;            // avg pace at/above here reads as a run, below a walk — matches LiftTracker
+  var greetSent = false;        // the hello card fires once per run
+  var myName = '';              // current walker; '' for a guest / unknown profile (both features off)
+  var myBaseWeek = 0;           // my distance this week BEFORE this run (metres)
+  var othersWeek = null;        // { name: metres this week }, everyone else, fixed at run start
+  var passGap = null;           // { name: metres I still need to cover to overtake them }
+
   var paintAt = 0;
   var boardShown = false;       // the Family board renders once per entry, not per frame
 
@@ -124,6 +133,7 @@
     samples = [];
     lastSampleT = -999;
     lastDist = 0;
+    captureStandings(s);       // freeze the family's weekly standings for this run's cards
   }
 
   /** Called with every raw frame, after the theme has drawn it. */
@@ -158,6 +168,11 @@
       });
       if (samples.length > MAX_SAMPLES) samples.splice(0, samples.length - MAX_SAMPLES);
     }
+
+    /* Fire the one-lap greeting and any overtake cards to the TV. Runs every
+       frame while a run is live, whether or not the data deck is open — these
+       cards show over Netflix, not on the console. */
+    if (activeMode(mode)) checkCards(dist, t);
 
     /* Show the handle only on a live screen; never over Settings or History. */
     var overlayUp = overlaysOpen();
@@ -566,20 +581,25 @@
     } catch (e) { return []; }
   }
 
+  /** One person's recorded distance (metres) since `since`. */
+  function weeklyMetersFor(name, since) {
+    var walks;
+    try { walks = JSON.parse(B().history(name) || '[]'); } catch (e) { return 0; }
+    var m = 0;
+    for (var i = 0; i < walks.length; i++) {
+      var w = walks[i];
+      if (w && w.startedAt && w.startedAt >= since) m += (+w.distance || 0);
+    }
+    return m;
+  }
+
   /** Each named person's total distance (metres) since Monday, ranked. Guests
      are never recorded, so they never appear — which is the right answer. */
   function weeklyBoard() {
     var since = startOfWeek();
     var me = (cur && (cur.who || '')) || '';
     var rows = peopleNames().map(function (name) {
-      var walks;
-      try { walks = JSON.parse(B().history(name) || '[]'); } catch (e) { walks = []; }
-      var meters = 0;
-      for (var i = 0; i < walks.length; i++) {
-        var w = walks[i];
-        if (w && w.startedAt && w.startedAt >= since) meters += (+w.distance || 0);
-      }
-      return { name: name, meters: meters, you: name === me };
+      return { name: name, meters: weeklyMetersFor(name, since), you: name === me };
     });
     rows.sort(function (a, b) { return b.meters - a.meters; });
     return rows;
@@ -636,6 +656,84 @@
         btn.classList.remove('sv-sent');
       }, 2200);
     });
+  }
+
+  /* ---- run-start capture + the two live cast cards ------------------------- */
+
+  /* At the start of a run, freeze everyone's distance-this-week from history,
+     note who is on the belt, and work out the gap to each person ahead. The
+     greeting and overtake cards read only from this snapshot, so a run makes
+     one burst of history reads, not one per frame. Off entirely for a guest or
+     any walker who isn't a saved profile. */
+  function captureStandings(s) {
+    greetSent = false;
+    myName = (s && s.who) || '';
+    othersWeek = null; passGap = null; myBaseWeek = 0;
+    var names = peopleNames();
+    if (!myName || names.indexOf(myName) < 0) { myName = ''; return; }   // guest / unknown → off
+    var since = startOfWeek();
+    othersWeek = {}; passGap = {};
+    names.forEach(function (name) {
+      var m = weeklyMetersFor(name, since);
+      if (name === myName) myBaseWeek = m; else othersWeek[name] = m;
+    });
+    Object.keys(othersWeek).forEach(function (name) {
+      var gap = othersWeek[name] - myBaseWeek;
+      if (gap > 0) passGap[name] = gap;        // only people who were ahead of me at the start
+    });
+  }
+
+  /** My rank this week now = 1 + everyone whose fixed weekly total still tops
+     my running total (others aren't moving, so their totals stay put). */
+  function myRankNow(myTotal) {
+    var ahead = 0;
+    if (othersWeek) Object.keys(othersWeek).forEach(function (n) {
+      if (othersWeek[n] > myTotal) ahead++;
+    });
+    return ahead + 1;
+  }
+
+  /** "Hello <name> — enjoy your run/walk!", one lap in. Run vs walk by the pace
+     held so far (distance / moving-time), the same 7.0 km/h line LiftTracker
+     labels these walks by, so the TV and the dashboard always agree. */
+  function castGreeting(meters, secs) {
+    var running = (secs > 0 ? (meters / secs) * 3.6 : 0) >= RUN_KPH;
+    try {
+      B().cast(JSON.stringify({
+        kind: 'greeting',
+        title: 'Hello ' + myName,
+        sub: running ? 'Enjoy your run!' : 'Enjoy your walk!',
+        accent: running ? '#ff9d3c' : '#39e0ff',
+        generatedAt: Date.now()
+      }));
+    } catch (e) {}
+  }
+
+  /** "You passed <name>" the instant my running weekly total crosses theirs. */
+  function castPass(name, myTotal) {
+    try {
+      B().cast(JSON.stringify({
+        kind: 'pass',
+        title: 'You passed ' + name,
+        sub: 'Now #' + myRankNow(myTotal) + ' this week',
+        accent: '#5dff9b',
+        generatedAt: Date.now()
+      }));
+    } catch (e) {}
+  }
+
+  /** Per-frame while a run is live: the greeting once at one lap, then an
+     overtake card each time this run's distance closes the gap to someone who
+     was ahead of me when I started. */
+  function checkCards(dist, secs) {
+    if (!myName) return;
+    if (!greetSent && dist >= splitLen()) { greetSent = true; castGreeting(dist, secs); }
+    if (passGap) {
+      var myTotal = myBaseWeek + dist;
+      Object.keys(passGap).forEach(function (name) {
+        if (dist >= passGap[name]) { delete passGap[name]; castPass(name, myTotal); }
+      });
+    }
   }
 
   var VIEW_FN = {
